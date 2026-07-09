@@ -15,3 +15,8 @@ frontend/dist/
 
 # Mac
 .DS_Store
+
+# Local uploaded videos
+backend/uploads/
+uploads/
+*.mp4
