@@ -3,6 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
 import shutil
 import uuid
+import json
+from app.services.transcript_service import transcribe_audio
 
 app = FastAPI()
 
@@ -147,4 +149,48 @@ def get_video_files(video_id: str):
     return {
         "video_id": video_id,
         "files": files,
+    }
+@app.post("/videos/{video_id}/transcribe")
+def create_transcript(video_id: str):
+    video_folder = UPLOAD_DIR / video_id
+    audio_path = video_folder / "audio.wav"
+    transcript_path = video_folder / "transcript.json"
+
+    if not video_folder.exists():
+        raise HTTPException(status_code=404, detail="Video folder not found.")
+
+    if not audio_path.exists():
+        raise HTTPException(
+            status_code=400,
+            detail="Audio file not found. Please extract audio first.",
+        )
+
+    try:
+        transcript = transcribe_audio(audio_path, transcript_path)
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Transcription failed: {str(error)}",
+        )
+
+    return {
+        "video_id": video_id,
+        "status": "transcribed",
+        "transcript": transcript,
+    }
+
+
+@app.get("/videos/{video_id}/transcript")
+def get_transcript(video_id: str):
+    video_folder = UPLOAD_DIR / video_id
+    transcript_path = video_folder / "transcript.json"
+
+    if not transcript_path.exists():
+        raise HTTPException(status_code=404, detail="Transcript not found.")
+
+    transcript = json.loads(transcript_path.read_text(encoding="utf-8"))
+
+    return {
+        "video_id": video_id,
+        "transcript": transcript,
     }

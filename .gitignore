@@ -1,22 +1,19 @@
 # Python
-venv/
-.venv/
-*/venv/
-*/.venv/
+backend/venv/
 __pycache__/
 *.pyc
-.env
 
-# Node / Vite
-node_modules/
-*/node_modules/
+# Environment variables
+.env
+backend/.env
+
+# Uploaded/generated files
+backend/uploads/
+backend/outputs/
+
+# Node
 frontend/node_modules/
 frontend/dist/
 
 # Mac
 .DS_Store
-
-# Local uploaded videos
-backend/uploads/
-uploads/
-*.mp4
