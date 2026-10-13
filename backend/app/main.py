@@ -5,6 +5,11 @@ import shutil
 import uuid
 import json
 from app.services.transcript_service import transcribe_audio
+from app.services.frame_service import extract_frames
+from app.services.segment_service import build_segments
+from app.services.vision_service import analyze_frame
+from app.services.segment_analysis_service import analyze_segments
+
 
 app = FastAPI()
 
@@ -47,9 +52,6 @@ def upload_video(file: UploadFile = File(...)):
     }
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pathlib import Path
-import shutil
-import uuid
 import subprocess
 
 app = FastAPI()
@@ -150,6 +152,8 @@ def get_video_files(video_id: str):
         "video_id": video_id,
         "files": files,
     }
+
+
 @app.post("/videos/{video_id}/transcribe")
 def create_transcript(video_id: str):
     video_folder = UPLOAD_DIR / video_id
@@ -194,3 +198,168 @@ def get_transcript(video_id: str):
         "video_id": video_id,
         "transcript": transcript,
     }
+
+
+
+@app.post("/videos/{video_id}/extract-frames")
+def extract_video_frames(video_id:str):
+	video_folder = UPLOAD_DIR / video_id
+	video_path = video_folder / "original.mp4"
+	frames_dir = video_folder / "frames"
+
+	if not video_folder.exists():
+		raise HTTPException(
+			status_code=404,
+			detail="video not found."
+		)
+
+	try:
+		result = extract_frames(
+			video_path=video_path,
+			frames_dir=frames_dir,
+			interval_seconds=5,
+		)
+
+	except Exception as error:
+		raise HTTPException(
+			status_code=500,
+			detail=f"Frame extraction failed:{str(error)}"
+		)
+
+	return {
+		"viideo_id": video_id,
+		"status": "frames_extracted",
+		"frame_count": result["frame_count"],
+		"frames": result["frames"],
+	}
+
+
+@app.post("/videos/{video_id}/build-segments")
+def build_video_segments(video_id: str):
+
+	video_folder = UPLOAD_DIR / video_id
+	
+	transcript_path = video_folder / "transcript.json"
+	frames_json_path = video_folder / "frames.json"
+	segments_path = video_folder / "segments.json"
+
+	if not transcript_path.exists():
+		raise HTTPException(
+			status_code=400,
+			detail="Transcript not found. Generate transcript first."
+		)
+
+	if not frames_json_path.exists():
+		raise HTTPException(
+			status_code=400,
+			detail="Frames not found. Extract frames first."
+		)
+
+	try:
+		result = build_segments(
+			transcript_path=transcript_path,
+			frames_json_path=frames_json_path,
+			segments_path=segments_path,
+
+		)
+
+	except Exception as error:
+		raise HTTPException(
+			status_code=500,
+			detail=f"Build segments failed: {str(error)}"
+		)
+
+	return {
+		"video_id": video_id,
+		"status": "segments_built",
+		"segment_count": result["segment_count"],
+		"segments": result["segments"],
+	}
+
+@app.get("/videos/{video_id}/segments")
+def get_video_segments(video_id: str):
+
+	segments_path = (
+		UPLOAD_DIR
+		/ video_id
+		/ "segments.json"
+	)
+
+	if not segments_path.exists():
+		raise HTTPException(status_code=404,detail="Segments not found.")
+
+	segments_data = json.loads(
+		segments_path.read_text(encoding="utf-8")
+	)
+
+	return {
+		"video_id": video_id,
+		"segment_count": segments_data.get("segment_count", 0),
+		"segments": segments_data,
+	}
+
+@app.post("/videos/{video_id}/analyze-first-frame")
+def analyze_first_frame(video_id: str):
+
+	video_folder = UPLOAD_DIR / video_id
+	frame_path = (
+		video_folder / "frames" / "frame_0001.jpg"
+	)
+
+	if not frame_path.exists():
+		raise HTTPException(
+			status_code=404,
+			detail="Frame not found."	
+		)
+
+	try:
+		analysis = analyze_frame(frame_path)
+
+	except Exception as error:
+		raise HTTPException(
+			status_code=500,
+			detail=f"Vision analysis failed:{str(error)}"
+		)
+
+	return {
+		"video_id": video_id,
+		"frame":"frame_0001.jpg",
+		"analysis":analysis.model_dump(),
+	}
+
+@app.post("/videos/{video_id}/analyze-segments")
+def analyze_video_segments(video_id: str):
+
+	video_folder = UPLOAD_DIR / video_id
+	segments_path = video_folder / "segments.json"
+	frames_dir = video_folder / "frames"
+
+	if not segments_path.exists():
+		raise HTTPException(
+			status_code=404,
+			detail="Segments not found.",
+		)
+
+	if not frames_dir.exists():
+		raise HTTPException(
+			status_code=404,
+			detail="Frames directory not found.",
+		)
+
+	try:
+		result = analyze_segments(
+			segments_path=segments_path,
+			frames_dir=frames_dir,
+		)
+
+	except Exception as error:
+		raise HTTPException(
+			status_code=500,
+			detail=f"segment analysis failed: {str(error)}",
+		)
+
+	return {
+		"video_id": video_id,
+		"status": "segments_analyzed",
+		"segments": result,
+	}

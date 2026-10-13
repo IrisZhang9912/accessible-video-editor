@@ -21,6 +21,10 @@ type VideoSegment = {
   } | null;
 
   visual_description: string | null;
+  face_visible?: boolean;
+  lighting?: string | null;
+  framing?: string | null;
+  confidence?: string | null;
   flags: string[];
 };
 
@@ -35,51 +39,35 @@ function formatTime(seconds: number) {
 }
 
 function App() {
-  // -----------------------------
-  // STATE
-  // -----------------------------
-
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-
-  const [status, setStatus] = useState<string>(
-    "No video uploaded yet."
-  );
-
+  const [status, setStatus] = useState<string>("No video uploaded yet.");
   const [videoId, setVideoId] = useState<string | null>(null);
 
   const [audioStatus, setAudioStatus] = useState<string>(
     "Audio not extracted yet."
   );
-
   const [isAudioReady, setIsAudioReady] = useState<boolean>(false);
 
   const [transcriptStatus, setTranscriptStatus] = useState<string>(
     "Transcript not generated yet."
   );
-
   const [isTranscriptReady, setIsTranscriptReady] =
     useState<boolean>(false);
-
-  const [segments, setSegments] =
-    useState<TranscriptSegment[]>([]);
+  const [segments, setSegments] = useState<TranscriptSegment[]>([]);
 
   const [frameStatus, setFrameStatus] = useState<string>(
     "Frames not extracted yet."
   );
+  const [isFramesReady, setIsFramesReady] = useState<boolean>(false);
 
-  const [isFramesReady, setIsFramesReady] =
-    useState<boolean>(false);
-
-  const [videoSegments, setVideoSegments] =
-    useState<VideoSegment[]>([]);
-
+  const [videoSegments, setVideoSegments] = useState<VideoSegment[]>([]);
   const [segmentStatus, setSegmentStatus] = useState<string>(
     "Segments not built yet."
   );
 
-  // -----------------------------
-  // STEP 1: UPLOAD VIDEO
-  // -----------------------------
+  const [visualStatus, setVisualStatus] = useState<string>(
+    "Visuals not analyzed yet."
+  );
 
   async function handleUpload() {
     if (!selectedFile) {
@@ -90,12 +78,12 @@ function App() {
     const formData = new FormData();
     formData.append("file", selectedFile);
 
-    // Reset everything from the previous video
     setStatus("Uploading video...");
     setAudioStatus("Audio not extracted yet.");
     setTranscriptStatus("Transcript not generated yet.");
     setFrameStatus("Frames not extracted yet.");
     setSegmentStatus("Segments not built yet.");
+    setVisualStatus("Visuals not analyzed yet.");
 
     setVideoId(null);
     setIsAudioReady(false);
@@ -115,8 +103,6 @@ function App() {
 
       const data = await response.json();
 
-      console.log("Upload response:", data);
-
       if (!response.ok) {
         setStatus(data.detail || "Upload failed.");
         return;
@@ -126,16 +112,11 @@ function App() {
       setStatus("Upload complete.");
     } catch (error) {
       console.error(error);
-
       setStatus(
         "Upload failed. Please check that the backend is running."
       );
     }
   }
-
-  // -----------------------------
-  // STEP 2: EXTRACT AUDIO
-  // -----------------------------
 
   async function handleExtractAudio() {
     if (!videoId) {
@@ -155,12 +136,8 @@ function App() {
 
       const data = await response.json();
 
-      console.log("Audio response:", data);
-
       if (!response.ok) {
-        setAudioStatus(
-          data.detail || "Audio extraction failed."
-        );
+        setAudioStatus(data.detail || "Audio extraction failed.");
         return;
       }
 
@@ -168,16 +145,11 @@ function App() {
       setAudioStatus("Audio extracted successfully.");
     } catch (error) {
       console.error(error);
-
       setAudioStatus(
         "Audio extraction failed. Please check that the backend is running."
       );
     }
   }
-
-  // -----------------------------
-  // STEP 3: GENERATE TRANSCRIPT
-  // -----------------------------
 
   async function handleGenerateTranscript() {
     if (!videoId) {
@@ -202,8 +174,6 @@ function App() {
 
       const data = await response.json();
 
-      console.log("Transcript response:", data);
-
       if (!response.ok) {
         setTranscriptStatus(
           data.detail || "Transcript generation failed."
@@ -216,16 +186,11 @@ function App() {
       setTranscriptStatus("Transcript generated successfully.");
     } catch (error) {
       console.error(error);
-
       setTranscriptStatus(
         "Transcript generation failed. Please check that the backend is running."
       );
     }
   }
-
-  // -----------------------------
-  // STEP 4: EXTRACT FRAMES
-  // -----------------------------
 
   async function handleExtractFrames() {
     if (!videoId) {
@@ -245,9 +210,6 @@ function App() {
 
       const data = await response.json();
 
-      console.log("HTTP status:", response.status);
-      console.log("Frame response:", data);
-
       if (!response.ok) {
         setFrameStatus(
           `Failed: ${data.detail || "Frame extraction failed."}`
@@ -261,16 +223,11 @@ function App() {
       );
     } catch (error) {
       console.error(error);
-
       setFrameStatus(
         "Frame extraction failed. Please check that the backend is running."
       );
     }
   }
-
-  // -----------------------------
-  // STEP 5: BUILD SEGMENTS
-  // -----------------------------
 
   async function handleBuildSegments() {
     if (!videoId) {
@@ -298,11 +255,7 @@ function App() {
         }
       );
 
-      console.log("HTTP status:", response.status);
-
       const data = await response.json();
-
-      console.log("Build-segments response:", data);
 
       if (!response.ok) {
         setSegmentStatus(
@@ -312,34 +265,72 @@ function App() {
       }
 
       setVideoSegments(data.segments || []);
-
       setSegmentStatus(
         `Built ${data.segment_count} segments successfully.`
       );
+      setVisualStatus("Visuals not analyzed yet.");
     } catch (error) {
       console.error(error);
-
       setSegmentStatus("Could not connect to backend.");
     }
   }
 
-  // -----------------------------
-  // PAGE
-  // -----------------------------
+  async function handleAnalyzeVisuals() {
+    if (!videoId) {
+      setVisualStatus("Please upload a video first.");
+      return;
+    }
+
+    if (videoSegments.length === 0) {
+      setVisualStatus("Please build segments first.");
+      return;
+    }
+
+    setVisualStatus("Analyzing video frames...");
+
+    try {
+      const response = await fetch(
+        `http://localhost:8000/videos/${videoId}/analyze-segments`,
+        {
+          method: "POST",
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setVisualStatus(data.detail || "Visual analysis failed.");
+        return;
+      }
+
+      const analyzedSegments = Array.isArray(data.segments)
+        ? data.segments
+        : data.segments?.segments || [];
+
+      const analyzedCount =
+        data.segment_count ??
+        data.segments?.segment_count ??
+        analyzedSegments.length;
+
+      setVideoSegments(analyzedSegments);
+
+      setVisualStatus(
+        `Visual analysis completed for ${analyzedCount} segments.`
+      );
+    } catch (error) {
+      console.error(error);
+      setVisualStatus("Could not connect to backend.");
+    }
+  }
 
   return (
     <main>
       <h1>Accessible Video Rough-Cut Assistant</h1>
 
-      {/* STEP 1 */}
-
       <section aria-labelledby="upload-heading">
         <h2 id="upload-heading">Step 1: Upload video</h2>
 
-        <label htmlFor="video-upload">
-          Choose an MP4 video file
-        </label>
-
+        <label htmlFor="video-upload">Choose an MP4 video file</label>
         <br />
 
         <input
@@ -348,9 +339,7 @@ function App() {
           accept="video/mp4"
           onChange={(event) => {
             const file = event.target.files?.[0] || null;
-
             setSelectedFile(file);
-
             setStatus(
               file
                 ? `Selected file: ${file.name}`
@@ -362,12 +351,8 @@ function App() {
         <br />
         <br />
 
-        <button onClick={handleUpload}>
-          Upload video
-        </button>
+        <button onClick={handleUpload}>Upload video</button>
       </section>
-
-      {/* UPLOAD STATUS */}
 
       <section aria-labelledby="status-heading">
         <h2 id="status-heading">Upload status</h2>
@@ -383,8 +368,6 @@ function App() {
         )}
       </section>
 
-      {/* STEP 2 */}
-
       <section aria-labelledby="audio-heading">
         <h2 id="audio-heading">Step 2: Extract audio</h2>
 
@@ -399,8 +382,6 @@ function App() {
           {audioStatus}
         </p>
       </section>
-
-      {/* STEP 3 */}
 
       <section aria-labelledby="transcript-heading">
         <h2 id="transcript-heading">
@@ -418,8 +399,6 @@ function App() {
           {transcriptStatus}
         </p>
       </section>
-
-      {/* RAW TRANSCRIPT SEGMENTS */}
 
       {segments.length > 0 && (
         <section aria-labelledby="transcript-segments-heading">
@@ -445,12 +424,8 @@ function App() {
         </section>
       )}
 
-      {/* STEP 4 */}
-
       <section aria-labelledby="frames-heading">
-        <h2 id="frames-heading">
-          Step 4: Extract frames
-        </h2>
+        <h2 id="frames-heading">Step 4: Extract frames</h2>
 
         <button
           onClick={handleExtractFrames}
@@ -463,8 +438,6 @@ function App() {
           {frameStatus}
         </p>
       </section>
-
-      {/* STEP 5 */}
 
       <section aria-labelledby="build-segments-heading">
         <h2 id="build-segments-heading">
@@ -487,7 +460,22 @@ function App() {
         </p>
       </section>
 
-      {/* BUILT VIDEO SEGMENTS */}
+      <section aria-labelledby="visual-analysis-heading">
+        <h2 id="visual-analysis-heading">
+          Step 6: Analyze visuals
+        </h2>
+
+        <button
+          onClick={handleAnalyzeVisuals}
+          disabled={videoSegments.length === 0}
+        >
+          Analyze visuals
+        </button>
+
+        <p role="status" aria-live="polite">
+          {visualStatus}
+        </p>
+      </section>
 
       {videoSegments.length > 0 && (
         <section aria-labelledby="video-segments-heading">
@@ -500,33 +488,67 @@ function App() {
               <h3>{segment.id}</h3>
 
               <p>
-                Time: {formatTime(segment.start)}
+                <strong>Time:</strong>{" "}
+                {formatTime(segment.start)}
                 {" - "}
                 {formatTime(segment.end)}
               </p>
 
               <p>
-                Speech: {segment.speech || "No speech"}
+                <strong>Speech:</strong>{" "}
+                {segment.speech || "No speech"}
               </p>
 
               <p>
-                Frame:{" "}
+                <strong>Frame:</strong>{" "}
                 {segment.frame
                   ? segment.frame.filename
                   : "No matching frame"}
               </p>
 
               <p>
-                Visual description:{" "}
-                {segment.visual_description ??
+                <strong>Visual description:</strong>{" "}
+                {segment.visual_description ||
                   "Not analyzed yet"}
               </p>
 
-              {segment.flags.length > 0 && (
-                <p>
-                  Flags: {segment.flags.join(", ")}
-                </p>
-              )}
+              <p>
+                <strong>Face visible:</strong>{" "}
+                {segment.face_visible === undefined
+                  ? "Not analyzed"
+                  : segment.face_visible
+                  ? "Yes"
+                  : "No"}
+              </p>
+
+              <p>
+                <strong>Lighting:</strong>{" "}
+                {segment.lighting || "Not analyzed"}
+              </p>
+
+              <p>
+                <strong>Framing:</strong>{" "}
+                {segment.framing || "Not analyzed"}
+              </p>
+
+              <p>
+                <strong>Confidence:</strong>{" "}
+                {segment.confidence || "Not analyzed"}
+              </p>
+
+              <div>
+                <strong>Possible issues:</strong>
+
+                {segment.flags.length > 0 ? (
+                  <ul>
+                    {segment.flags.map((flag, index) => (
+                      <li key={index}>{flag}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>No issues detected.</p>
+                )}
+              </div>
             </article>
           ))}
         </section>
